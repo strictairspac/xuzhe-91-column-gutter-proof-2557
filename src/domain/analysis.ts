@@ -12,6 +12,7 @@ export function evaluate(items:Item[],parameters:Parameters):Result {
   let page=0
   let column=0
   let unplaced=0
+  let unplacedLines=0
   let orphans=0
   let issues=0
   const blocks:PlotBlock[]=[]
@@ -33,7 +34,7 @@ export function evaluate(items:Item[],parameters:Parameters):Result {
     const tooWide=!Number.isInteger(span)||span<1||span>columns
     if (tooWide||!Number.isInteger(letters)||letters<0||!Number.isFinite(image)||image<0||(isImage&&image===0)||(!isImage&&!letters)) {
       issues++
-      findings.push({id:item.id,title:item.name,detail:'检查跨栏、字数和净图高。正文须有字数，插图须有正图高。',value:'待核对参数',tone:'warn'})
+      findings.push({id:item.id,title:item.name,detail:'检查跨栏、字数和净图高。正文须有字数，插图须有正图高。',value:'待核对参数',tone:'warn',unplacedLines:0})
       continue
     }
     const measure=span*colWidth+(span-1)*gutter
@@ -68,11 +69,12 @@ export function evaluate(items:Item[],parameters:Parameters):Result {
     const missing=remaining>0 || isImage&&!placed.length
     const lone=!missing && placed.length>1 && (placed[0].lines<fragment || placed[placed.length-1].lines<fragment)
     if (missing) unplaced++
+    if (missing) unplacedLines+=remaining
     if (lone) orphans++
     for (const where of placed) preview(where,item.name,missing||lone)
     const positions=placed.map(part=>`第 ${part.page+1} 页·第 ${part.column+1} 栏${part.span>1?`起跨 ${part.span} 栏`:''} ${part.lines} 行`)
     findings.push({id:item.id,title:item.name,detail:`${positions.join('、')||'无可容纳位置'}${missing?` · 未排 ${remaining} 行`:lone?' · 跨栏首段或末段行数不足':''}`,
-      value:missing?'需要增容':lone?'需调整断点':`${lines} 行已排`,tone:missing||lone?'warn':'good'})
+      value:missing?'需要增容':lone?'需调整断点':`${lines} 行已排`,tone:missing||lone?'warn':'good',unplacedLines:missing?remaining:0})
     marks.push({label:item.name,value:placed.reduce((sum,part)=>sum+part.height,0),group:item.group})
   }
   const firstPage=valid?Math.max(...surface[0]):0
@@ -82,9 +84,11 @@ export function evaluate(items:Item[],parameters:Parameters):Result {
     metrics:[
       {label:'续排待处理',value:`${unplaced+issues} 块`,detail:'容量不足或单块规格不完整'},
       {label:'孤行风险',value:`${orphans} 段`,detail:'跨栏或跨页片段少于要求行数'},
+      {label:'未排行数',value:`${unplacedLines} 行`,detail:'跨栏或跨页后仍未容纳的行数'},
       {label:'首页最大占高',value:valid?`${show(firstPage)} / ${height} mm`:'—',detail:'从首页各栏取最大值'},
     ],
     findings,
     plot:{title:'首页分栏占位与各块排版高度',unit:'mm',variant:'bars',marks,layout:valid&&blocks.length?{width,height,blocks}:undefined},
+    unplacedLines,
   }
 }
